@@ -93,7 +93,7 @@ pub struct App {
     pub screen: Screen,
     pub passage: &'static str,
     passage_index: usize,
-    passage_chars: Vec<char>,
+    pub passage_chars: Vec<char>,
 
     pub typed: Vec<bool>,
     pub cursor: usize,
