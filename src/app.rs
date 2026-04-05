@@ -1,5 +1,6 @@
 use std::time::Instant;
 
+use crate::history::{History, Record};
 use crate::layout::Layout;
 use crate::passage;
 
@@ -8,18 +9,21 @@ pub enum Screen {
     Menu,
     Typing,
     Results,
+    History,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum MenuItem {
     Start,
     Mode,
+    History,
     Quit,
 }
 
 pub const MENU_ITEMS: &[MenuItem] = &[
     MenuItem::Start,
     MenuItem::Mode,
+    MenuItem::History,
     MenuItem::Quit,
 ];
 
@@ -28,6 +32,7 @@ impl MenuItem {
         match self {
             MenuItem::Start => "start".to_string(),
             MenuItem::Mode => format!("mode - {}", app.mode.label()),
+            MenuItem::History => "history".to_string(),
             MenuItem::Quit => "quit".to_string(),
         }
     }
@@ -103,6 +108,9 @@ pub struct App {
 
     pub menu_cursor: usize,
     pub mode: Mode,
+
+    pub history: History,
+    pub history_scroll: usize,
 }
 
 impl App {
@@ -127,6 +135,8 @@ impl App {
             should_quit: false,
             menu_cursor: 0,
             mode: Mode::Passage,
+            history: History::load(),
+            history_scroll: 0,
         }
     }
 
@@ -160,6 +170,10 @@ impl App {
             MenuItem::Mode => {
                 self.cycle_mode();
             }
+            MenuItem::History => {
+                self.history_scroll = 0;
+                self.screen = Screen::History;
+            }
             MenuItem::Quit => {
                 self.should_quit = true;
             }
@@ -190,13 +204,25 @@ impl App {
         self.layout = Layout::compute(self.passage, cols, rows);
     }
 
+    fn finish_game(&mut self) {
+        self.finished_at = Some(Instant::now());
+        self.screen = Screen::Results;
+
+        let record = Record::new(
+            self.mode.label(),
+            self.wpm(),
+            self.accuracy(),
+            self.elapsed(),
+            self.correct_count,
+            self.passage.len(),
+        );
+        self.history.push(record);
+    }
+
     // -- Typing actions --
 
     pub fn type_char(&mut self, c: char) {
-        if self.screen != Screen::Typing {
-            return;
-        }
-        if self.cursor >= self.passage_chars.len() {
+        if self.screen != Screen::Typing || self.cursor >= self.passage_chars.len() {
             return;
         }
 
@@ -216,8 +242,7 @@ impl App {
         self.cursor += 1;
 
         if self.cursor >= self.passage_chars.len() {
-            self.finished_at = Some(Instant::now());
-            self.screen = Screen::Results;
+            self.finish_game();
         }
     }
 
@@ -235,15 +260,26 @@ impl App {
         }
     }
 
-    /// Check if timed mode has expired.
     pub fn check_time_limit(&mut self) {
         if let Some(limit) = self.mode.time_limit() {
             if let Some(started) = self.started_at {
                 if started.elapsed().as_secs_f64() >= limit && self.finished_at.is_none() {
-                    self.finished_at = Some(Instant::now());
-                    self.screen = Screen::Results;
+                    self.finish_game();
                 }
             }
+        }
+    }
+
+    // -- History navigation --
+
+    pub fn history_up(&mut self) {
+        self.history_scroll = self.history_scroll.saturating_sub(1);
+    }
+
+    pub fn history_down(&mut self) {
+        let max = self.history.records.len().saturating_sub(1);
+        if self.history_scroll < max {
+            self.history_scroll += 1;
         }
     }
 

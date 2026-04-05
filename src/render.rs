@@ -92,6 +92,7 @@ impl Renderer {
             Screen::Menu => self.compose_menu(app),
             Screen::Typing => self.compose_typing(app),
             Screen::Results => self.compose_results(app),
+            Screen::History => self.compose_history(app),
         }
     }
 
@@ -232,6 +233,63 @@ impl Renderer {
             let col = self.cols.saturating_sub(line.chars().count() as u16) / 2;
             self.put_str(col, row, line, *fg, CellAttr::None);
         }
+    }
+
+    fn compose_history(&mut self, app: &App) {
+        let title = "history";
+        let title_row = 1;
+        let title_col = self.cols.saturating_sub(title.len() as u16) / 2;
+        self.put_str(title_col, title_row, title, Theme::accent(), CellAttr::None);
+
+        if app.history.records.is_empty() {
+            let msg = "no results yet";
+            let row = self.rows / 2;
+            let col = self.cols.saturating_sub(msg.len() as u16) / 2;
+            self.put_str(col, row, msg, Color::DarkGrey, CellAttr::None);
+        } else {
+            // Table header
+            let header = format!(
+                "{:<18} {:>12} {:>6} {:>8} {:>7}",
+                "date", "mode", "wpm", "acc", "time"
+            );
+            let header_row = 3;
+            let table_col = self.cols.saturating_sub(header.len() as u16) / 2;
+            self.put_str(table_col, header_row, &header, Color::DarkGrey, CellAttr::None);
+
+            // Separator
+            let sep = "─".repeat(header.len());
+            self.put_str(table_col, header_row + 1, &sep, Color::DarkGrey, CellAttr::None);
+
+            // Show records in reverse (newest first), scrollable
+            let available_rows = (self.rows.saturating_sub(7)) as usize; // header + footer
+            let records: Vec<_> = app.history.records.iter().rev().collect();
+            let total = records.len();
+            let scroll = app.history_scroll.min(total.saturating_sub(available_rows));
+
+            let visible = &records[scroll..total.min(scroll + available_rows)];
+
+            for (i, rec) in visible.iter().enumerate() {
+                let row = header_row + 2 + i as u16;
+                let line = format!(
+                    "{:<18} {:>12} {:>5.0} {:>7.0}% {:>5.1}s",
+                    rec.timestamp, rec.mode, rec.wpm, rec.accuracy, rec.elapsed_secs
+                );
+                self.put_str(table_col, row, &line, Color::White, CellAttr::None);
+            }
+
+            // Scroll indicator
+            if total > available_rows {
+                let indicator = format!("{}/{}", scroll + 1, total.saturating_sub(available_rows) + 1);
+                let ind_row = self.rows.saturating_sub(2);
+                let ind_col = self.cols.saturating_sub(indicator.len() as u16) / 2;
+                self.put_str(ind_col, ind_row, &indicator, Color::DarkGrey, CellAttr::None);
+            }
+        }
+
+        let help = "↑↓ scroll  ·  Esc back";
+        let help_row = self.rows.saturating_sub(1);
+        let help_col = self.cols.saturating_sub(help.len() as u16) / 2;
+        self.put_str(help_col, help_row, help, Color::DarkGrey, CellAttr::None);
     }
 
     pub fn flush(&mut self) -> io::Result<()> {

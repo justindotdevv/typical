@@ -1,4 +1,5 @@
 mod app;
+mod history;
 mod layout;
 mod passage;
 mod render;
@@ -96,6 +97,12 @@ fn run() -> io::Result<()> {
                                 let (cols, rows) = terminal::size()?;
                                 renderer.resize(cols, rows);
                             }
+                            _ => {}
+                        },
+                        Screen::History => match key.code {
+                            KeyCode::Esc => app.back_to_menu(),
+                            KeyCode::Up | KeyCode::Char('k') => app.history_up(),
+                            KeyCode::Down | KeyCode::Char('j') => app.history_down(),
                             _ => {}
                         },
                     }
