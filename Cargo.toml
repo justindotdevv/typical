@@ -2,6 +2,8 @@
 name = "typical"
 version = "0.1.0"
 edition = "2021"
+description = "A fast, terminal-based typing test application"
+license = "MIT"
 
 [dependencies]
 crossterm = "0.28"
